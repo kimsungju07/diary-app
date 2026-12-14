@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나의 일기장</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+           background: #f5f3ee; margin: 0; color: #333; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
+    h1 { text-align: center; margin-bottom: 24px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px;
+            box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;
+                      font: inherit; margin-bottom: 10px; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { padding: 8px 14px; border: 0; border-radius: 6px; cursor: pointer; font: inherit; }
+    .primary { background: #4a6fa5; color: #fff; }
+    .gray { background: #ddd; }
+    .danger { background: #d9534f; color: #fff; }
+    .diary-title { font-size: 1.15em; font-weight: bold; margin: 0 0 4px; }
+    .diary-date { color: #888; font-size: .85em; margin-bottom: 10px; }
+    .diary-content { white-space: pre-wrap; line-height: 1.6; }
+    .actions { margin-top: 12px; display: flex; gap: 8px; }
+    .empty { text-align: center; color: #999; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>📔 나의 일기장</h1>
+
+    <!-- 쓰기 / 수정 폼 -->
+    <div class="card">
+      <h3 id="formTitle" style="margin-top:0">새 일기 쓰기</h3>
+      <form id="diaryForm">
+        <input type="hidden" id="diaryId" />
+        <input type="date" id="date" required />
+        <input type="text" id="title" placeholder="제목" required />
+        <textarea id="content" placeholder="오늘 하루는 어땠나요?" required></textarea>
+        <button type="submit" class="primary" id="submitBtn">저장</button>
+        <button type="button" class="gray" id="cancelBtn" style="display:none">취소</button>
+      </form>
+    </div>
+
+    <!-- 일기 리스트 -->
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const API = '/api/diaries';
+    const $ = (id) => document.getElementById(id);
+
+    const escapeHTML = (s) => String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    // Read: 리스트 불러오기
+    async function loadDiaries() {
+      const res = await fetch(API);
+      const data = await res.json();
+      if (!res.ok) { $('list').innerHTML = `<p class="empty">${escapeHTML(data.error)}</p>`; return; }
+      if (data.length === 0) { $('list').innerHTML = '<p class="empty">아직 작성한 일기가 없습니다.</p>'; return; }
+      $('list').innerHTML = data.map((d) => `
+        <div class="card">
+          <p class="diary-title">${escapeHTML(d.title)}</p>
+          <div class="diary-date">${new Date(d.date).toLocaleDateString('ko-KR')}</div>
+          <div class="diary-content">${escapeHTML(d.content)}</div>
+          <div class="actions">
+            <button class="gray" onclick="startEdit('${d._id}')">수정</button>
+            <button class="danger" onclick="removeDiary('${d._id}')">삭제</button>
+          </div>
+        </div>`).join('');
+    }
+
+    // Create / Update: 저장 버튼
+    $('diaryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('diaryId').value;
+      const body = { title: $('title').value, content: $('content').value, date: $('date').value };
+      const res = await fetch(id ? `${API}/${id}` : API, {
+        method: id ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) { const err = await res.json(); alert(err.error); return; }
+      resetForm();
+      loadDiaries();
+    });
+
+    // Update: 수정 모드로 전환
+    async function startEdit(id) {
+      const res = await fetch(`${API}/${id}`);
+      const d = await res.json();
+      $('diaryId').value = d._id;
+      $('title').value = d.title;
+      $('content').value = d.content;
+      $('date').value = new Date(d.date).toISOString().slice(0, 10);
+      $('formTitle').textContent = '일기 수정하기';
+      $('submitBtn').textContent = '수정 완료';
+      $('cancelBtn').style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Delete: 삭제
+    async function removeDiary(id) {
+      if (!confirm('정말 삭제할까요?')) return;
+      await fetch(`${API}/${id}`, { method: 'DELETE' });
+      loadDiaries();
+    }
+
+    function resetForm() {
+      $('diaryForm').reset();
+      $('diaryId').value = '';
+      $('date').value = today();
+      $('formTitle').textContent = '새 일기 쓰기';
+      $('submitBtn').textContent = '저장';
+      $('cancelBtn').style.display = 'none';
+    }
+    $('cancelBtn').addEventListener('click', resetForm);
+
+    $('date').value = today();
+    loadDiaries();
+  </script>
+</body>
+</html>
